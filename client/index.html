@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="GTAK">
+  <meta name="theme-color" content="#0b0f14">
+  <title>GTAK</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <!-- Connexion -->
+  <section id="screen-login" class="screen center hidden">
+    <form id="login-form" class="card" autocomplete="off">
+      <div class="brand"><img src="/icons/icon.svg" alt="" width="56" height="56"><h1>GTAK</h1></div>
+      <label>Indicatif<input id="login-callsign" required minlength="2" maxlength="24" autocapitalize="characters" placeholder="ex. ALPHA 1"></label>
+      <label>Code d'équipe<input id="login-code" required type="password" inputmode="numeric" placeholder="••••••"></label>
+      <button class="btn primary block" type="submit">Se connecter</button>
+      <p id="insecure-warning" class="warn hidden">⚠ Connexion non sécurisée (HTTP) : la localisation ne fonctionnera pas sur iPhone. Utilisez l'adresse https.</p>
+    </form>
+  </section>
+
+  <!-- Missions -->
+  <section id="screen-missions" class="screen hidden">
+    <header class="bar">
+      <strong>Missions</strong>
+      <span id="missions-me" class="muted small grow right"></span>
+      <button id="btn-logout" class="icon-btn" aria-label="Déconnexion">⎋</button>
+    </header>
+    <div class="scroll pad">
+      <div id="missions-list" class="missions"></div>
+      <form id="mission-create" class="card hidden">
+        <label>Nouvelle mission<input id="mission-name" required minlength="2" maxlength="80" placeholder="ex. Domiciliaire secteur nord"></label>
+        <button class="btn primary block" type="submit">Créer et ouvrir</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Carte tactique -->
+  <section id="screen-map" class="screen hidden">
+    <div id="map"></div>
+    <header id="topbar" class="bar floating">
+      <button id="btn-back" class="icon-btn" aria-label="Missions">‹</button>
+      <span id="conn-dot" class="conn-dot off" title="Déconnecté"></span>
+      <strong id="mission-title" class="grow ellipsis"></strong>
+      <button id="btn-team" class="pill" aria-label="Équipe">👥 <span id="team-count">0</span></button>
+    </header>
+    <div id="objective-banner" class="objective-banner hidden"></div>
+    <div id="draw-bar" class="draw-bar hidden">
+      <span id="draw-hint" class="grow"></span>
+      <button id="draw-finish" class="btn primary small">Terminer</button>
+      <button id="draw-cancel" class="btn small">Annuler</button>
+    </div>
+    <button id="btn-locate" class="fab" aria-label="Me centrer">◎</button>
+    <button id="btn-alert" class="alert-btn" aria-label="Alerte (maintenir)">ALERTE</button>
+    <nav id="actionbar" class="actionbar">
+      <button id="btn-objective"><span>🎯</span>Objectif</button>
+      <button id="btn-zone"><span>⬚</span>Zone</button>
+      <button id="btn-point"><span>📍</span>Point</button>
+      <button id="btn-status"><span>⚑</span>Statut</button>
+      <button id="btn-chat"><span>💬</span>Chat<i id="chat-badge" class="badge hidden">0</i></button>
+      <button id="btn-more"><span>☰</span>Plus</button>
+    </nav>
+  </section>
+
+  <div id="backdrop" class="backdrop hidden"></div>
+  <div id="sheet" class="sheet hidden"></div>
+  <div id="panel" class="panel hidden"></div>
+  <div id="alert-overlay" class="alert-overlay hidden"></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

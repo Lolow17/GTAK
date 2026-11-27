@@ -1,6 +1,7 @@
-# GTAK : analyse de TAK (ATAK / iTAK) et proposition d'une version allégée
+# GTAK : analyse de TAK et choix de conception
 
-> Version 0.1, novembre 2026. Projet personnel, version civile.
+> Version 0.2, novembre 2026. Projet personnel, version civile.
+> **GTAK est un développement 100 % maison.** Il n'utilise aucun code, aucune application, aucun serveur ni aucun protocole TAK. L'analyse ci-dessous sert uniquement à comprendre les principes, que nous réimplémentons à notre façon.
 > Tant que le projet n'est pas validé par la chaîne SIC et homologué, **aucune donnée opérationnelle réelle** (adresses, identités, plans de domiciles réels) ne doit y entrer. On travaille sur des données fictives et sur des exercices.
 
 ---
@@ -98,77 +99,51 @@ ATAK a été conçu pour l'armée : symbologie MIL-STD-2525, appui feu (CAS 9-li
 
 ---
 
-## 3. Proposition : GTAK
+## 3. Ce que GTAK reprend des principes, et comment
 
-### 3.1 Les 5 écrans de l'application iPhone
+| Principe observé dans TAK | Réalisation GTAK (maison) |
+|---|---|
+| Un format unique de message (CoT XML) | **Protocole GTAK v1** : messages JSON sur WebSocket (voir `02-protocole-gtak.md`) |
+| `uid` stable : renvoyer le même uid met l'objet à jour | Chaque objet tactique a un `id` ; un `obj.put` avec le même id le met à jour |
+| `stale` : un objet ou une position expire | Une position datée de plus de 60 s s'affiche grisée ; un membre déconnecté garde sa dernière position, en gris |
+| Serveur relais + groupes | Serveur GTAK : relais par **mission** (cloisonnement), seuls les membres d'une mission reçoivent ses messages |
+| Missions / Data Sync | **Dossier d'intervention** : fiche de préparation + objets + photos/plans + chat, synchronisés en direct |
+| Data packages | Envoi de photos, plans et PDF dans la mission, et superposition d'un plan sur la carte |
+| Certificats clients (mTLS) | V1 : HTTPS avec notre propre autorité de certification + code d'équipe / code chef + jeton par appareil. V2 : certificat par appareil |
 
-1. **Carte tactique** : la carte avec l'équipe en temps réel, les zones et l'objectif. Barre d'action en bas, en gros boutons utilisables avec des gants : `OBJECTIF` · `ZONE` · `STATUT` · `ALERTE`.
-2. **Dossier d'intervention** (préparation) : objectif, adresse, photos, plan d'étage, accès, véhicules, répartition des équipes, horaires, consignes. Créé à l'avance et partagé au groupe.
-3. **Plan intérieur** : une image ou un PDF du plan, sur lequel on place pièces, accès et dangers. Superposable à la carte une fois géoréférencé.
-4. **Équipe** : liste des membres, statut, dernière position et fraîcheur, batterie.
-5. **Messages** : chat du groupe et messages rapides préenregistrés (« En place », « RAS », « Besoin renfort »…).
-
-### 3.2 Fonctions clés en détail
-
-- **Désigner un objectif en moins de 2 secondes** : appui long sur la carte, puis « Objectif ». Envoi d'un CoT `a-h-G` (hostile) ou d'un type « objectif » dédié, notification avec vibration distincte chez tous, cap et distance affichés en permanence pour chacun.
-- **Encadrer une zone** : rectangle, cercle (avec rayon) ou polygone, en 3 couleurs codées (bouclage / exclusion / zone de regroupement), avec un nom et une consigne attachés.
-- **Postes de bouclage** : points numérotés (P1, P2…) auxquels on affecte un militaire. Le poste passe au vert quand la personne arrive à moins de X mètres.
-- **Alerte urgence** : appui long de 2 secondes (anti-déclenchement accidentel). Position et sirène chez tous, avec la position suivie en continu.
-- **Mode discret** : écran sombre rouge ou noir, aucun son, vibrations seules.
-
-### 3.3 Architecture technique
+## 4. Architecture actuelle (v0.1)
 
 ```
- ┌─────────────────────┐      TLS 1.3 + mTLS       ┌──────────────────────────┐
- │ App iOS GTAK        │ ◄──────── CoT ──────────► │ Serveur GTAK             │
- │ Swift / SwiftUI     │                           │ (hébergé en France)      │
- │ MapLibre (hors      │      HTTPS (REST)         │ - relais CoT temps réel  │
- │  ligne) ou MapKit   │ ◄── dossiers, fichiers ─► │ - dossiers d'intervention│
- │ CoreLocation        │                           │ - utilisateurs/groupes   │
- │  (arrière-plan)     │                           │ - PKI / révocation       │
- └─────────────────────┘                           └──────────────────────────┘
-            ▲                                                 ▲
-            │ compatible CoT : iTAK / ATAK / WinTAK peuvent aussi s'y connecter
+ iPhone (Safari / écran d'accueil)      PC du poste de commandement (navigateur)
+              \                                    /
+               \_____ HTTPS + WebSocket (wss) ____/
+                              |
+                ┌───────────────────────────┐
+                │ Serveur GTAK (Node.js)    │
+                │ - API REST (connexion,    │
+                │   missions, fichiers)     │
+                │ - Hub temps réel (wss)    │
+                │ - SQLite intégré          │
+                │ - Fichiers : data/files   │
+                └───────────────────────────┘
 ```
 
-**Décision structurante : rester compatible avec le protocole CoT.** Cela permet :
-- de démarrer **tout de suite** avec iTAK sur un serveur auto-hébergé, avant d'avoir écrit une ligne de code client ;
-- de faire cohabiter GTAK avec des unités équipées d'ATAK ou de WinTAK ;
-- de réutiliser un format éprouvé au lieu d'en inventer un.
+- **Serveur** : Node.js, avec deux dépendances seulement (`ws` et `leaflet`, ce dernier servi en local). La base SQLite est intégrée à Node : aucun logiciel tiers à installer.
+- **Application** : application web installable sur l'écran d'accueil de l'iPhone, qui fonctionne aussi sur PC.
+- **Pourquoi une application web d'abord** : une application iPhone native (Swift) ne peut se compiler que sur un Mac avec Xcode. L'application web teste tout dès aujourd'hui avec **le même protocole**. L'application native viendra ensuite, branchée sur le même serveur.
+- **Limite connue de l'application web sur iPhone** : quand l'écran est verrouillé ou que Safari passe en arrière-plan, la position n'est plus envoyée. L'application garde l'écran allumé pendant une mission (Wake Lock). L'app native Swift supprimera cette limite (localisation en arrière-plan).
 
-**Choix techniques recommandés**
+## 5. Feuille de route
 
-| Brique | Choix | Pourquoi |
+| Étape | Contenu | État |
 |---|---|---|
-| App iOS | Swift / SwiftUI natif | Le GPS en arrière-plan, la batterie, les notifications critiques et le Keychain pour les certificats fonctionnent bien mieux en natif qu'en multiplateforme |
-| Carte | MapLibre Native + tuiles IGN (Géoplateforme) | Open source, hors ligne possible, fonds français |
-| Serveur V0 | **OpenTAKServer** auto-hébergé | Compatible iTAK, en Python, rapide à monter |
-| Serveur V1 | Serveur GTAK dédié (Go ou TypeScript), compatible CoT | Fonctions métier (dossiers, postes, statuts), code maîtrisé et auditable |
-| Base de données | PostgreSQL + PostGIS | Géométries des zones, historique |
-| Sécurité | PKI interne, mTLS, un certificat par appareil, révocation | Équivalent du modèle TAK |
+| v0.1 | Serveur GTAK, application web : carte (IGN plan / photo / OSM), équipe en direct, objectif, zones (bouclage / exclusion / regroupement), postes affectés, marqueurs, statuts, chat et messages rapides, alerte, dossier d'intervention, photos et plans superposés, mode discret | ✅ Fait |
+| v0.2 | Cartes hors ligne (pré-téléchargement de la zone), historique et rejeu pour le RETEX, export PDF du dossier | À faire |
+| v0.3 | Application iPhone native (Swift) : localisation en arrière-plan, notifications critiques | À faire (nécessite un Mac) |
+| v0.4 | Comptes individuels gérés par un administrateur, certificat par appareil, révocation, effacement à distance | À faire |
+| v1.0 | Hébergement, durcissement, audit de sécurité, dossier de présentation | À faire |
 
-### 3.4 Contraintes iPhone à anticiper
-
-- **Localisation « Toujours »** et mise à jour en arrière-plan : iOS peut couper l'application. Il faut prévoir des modes d'émission adaptatifs (rapide en intervention, lent en attente).
-- **Notifications** : pour qu'une alerte urgence sonne malgré le mode silencieux, il faut l'autorisation *Critical Alerts*, qui se demande à Apple et se justifie.
-- **Distribution** : TestFlight pour les essais, puis une app privée via Apple Business Manager ou un déploiement MDM, plutôt que l'App Store public.
-- **Batterie** : objectif d'au moins 8 h d'intervention avec un envoi de position toutes les 5 secondes.
-
----
-
-## 4. Feuille de route proposée
-
-| Phase | Contenu | Résultat |
-|---|---|---|
-| **0 : Maquette sans code** (1 à 2 semaines) | OpenTAKServer sur un VPS de test, iTAK sur 2 ou 3 iPhones, exercice fictif | Valider les usages réels avec des camarades et lister ce qui manque à iTAK |
-| **1 : Serveur GTAK** | Relais CoT TLS, utilisateurs et groupes, PKI, dossiers d'intervention (API) | Serveur que l'on maîtrise ; iTAK peut encore s'y connecter |
-| **2 : App iOS MVP** | Carte, positions en temps réel, objectif, zones, alerte, chat | Premier usage en exercice |
-| **3 : Préparation de mission** | Dossier d'intervention, plans intérieurs, postes de bouclage, statuts | La vraie valeur ajoutée par rapport à iTAK |
-| **4 : Durcissement** | Hors ligne, mode discret, journal RETEX, tests de charge, audit de sécurité | Dossier présentable pour une démarche officielle |
-
----
-
-## 5. Cadre légal et sécurité (à lire avant de passer au réel)
+## 6. Cadre légal et sécurité (à lire avant de passer au réel)
 
 Pour qu'un outil soit utilisable « pour de vrai » en gendarmerie, il devra passer par :
 - **la chaîne SIC / ST(SI)² et la hiérarchie** : un outil opérationnel non validé sur des terminaux personnels n'est pas utilisable en service ;
@@ -178,16 +153,6 @@ Pour qu'un outil soit utilisable « pour de vrai » en gendarmerie, il devra pas
 - **la cohérence avec l'existant** : il faut vérifier la plateforme et les applications des terminaux NEO en dotation. Une solution qui s'y intègre aura beaucoup plus de chances d'être adoptée.
 
 **Recommandation** : présenter le projet comme un **démonstrateur** construit avec des données fictives. C'est la bonne voie pour le « faire monter ».
-
----
-
-## 6. Décisions à prendre
-
-1. **Phase 0** : est-ce qu'on commence par monter OpenTAKServer avec iTAK pour tester les usages, avant de coder ?
-2. **App iOS** : natif Swift (recommandé) ou multiplateforme (Flutter / React Native) pour viser Android plus tard ?
-3. **Serveur** : partir d'OpenTAKServer et l'étendre, ou écrire un serveur GTAK dédié dès la phase 1 ?
-4. **Hébergement de test** : sur quelle machine et chez quel hébergeur ?
-5. **Liste finale des fonctions du MVP** : valider le tableau de la section 2.
 
 ---
 
