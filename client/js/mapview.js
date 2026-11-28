@@ -5,10 +5,13 @@ import { distance } from './geo.js';
 const IGN = (layer, format) =>
   `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=normal&TILEMATRIXSET=PM&FORMAT=${format}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}`;
 
+// Fond par défaut : OpenStreetMap. Les fonds IGN restent disponibles dans ☰ Plus.
+export const DEFAULT_BASEMAP = 'osm';
+
 export const BASEMAPS = {
+  osm: { name: 'OpenStreetMap', make: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 21, referrerPolicy: 'strict-origin', attribution: '© <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>' }) },
   plan: { name: 'Plan IGN', make: () => L.tileLayer(IGN('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png'), { maxNativeZoom: 19, maxZoom: 21, attribution: '© IGN' }) },
   ortho: { name: 'Photo aérienne IGN', make: () => L.tileLayer(IGN('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg'), { maxNativeZoom: 19, maxZoom: 21, attribution: '© IGN' }) },
-  osm: { name: 'OpenStreetMap', make: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 21, attribution: '© OpenStreetMap' }) },
 };
 
 export const ZONE_ROLES = {
@@ -53,7 +56,7 @@ export class MapView {
     this.handlers = { onLongPress, onObjectTap, onMemberTap };
     this.fileUrl = fileUrl;
     this.draw = null;
-    this.setBasemap(localStorage.getItem('gtak.basemap') || 'plan');
+    this.setBasemap(localStorage.getItem('gtak.basemap') || DEFAULT_BASEMAP);
     this.map.on('contextmenu', (e) => !this.draw && onLongPress?.(e.latlng));
     this.map.on('moveend', () => {
       const c = this.map.getCenter();
@@ -62,7 +65,7 @@ export class MapView {
   }
 
   setBasemap(key) {
-    if (!BASEMAPS[key]) key = 'plan';
+    if (!BASEMAPS[key]) key = DEFAULT_BASEMAP;
     this.basemap?.remove();
     this.basemap = BASEMAPS[key].make().addTo(this.map);
     this.basemapKey = key;

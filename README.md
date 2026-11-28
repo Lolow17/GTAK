@@ -39,6 +39,12 @@ Les codes sont générés au premier lancement et conservés dans `data/config.j
 
 Si l'adresse IP du PC change, relancer `npm run certs` (en ajoutant au besoin l'adresse : `npm run certs -- 192.168.1.20`). L'autorité installée sur les iPhone reste valable.
 
+## Fond de carte
+
+Le fond par défaut est **OpenStreetMap**. On peut basculer sur le plan IGN ou la photo aérienne IGN dans **☰ Plus → Fond de carte**.
+
+Les serveurs publics d'OpenStreetMap sont gérés par des bénévoles. Leur [politique d'usage](https://operations.osmfoundation.org/policies/tiles/) tolère un usage modéré comme nos tests, mais pas un usage intensif. Pour un usage régulier, on hébergera nos propres tuiles OSM (prévu en v0.2, ce qui permettra aussi le hors ligne).
+
 ## Utilisation
 
 | Action | Comment |

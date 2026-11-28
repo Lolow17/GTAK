@@ -137,8 +137,8 @@ ATAK a été conçu pour l'armée : symbologie MIL-STD-2525, appui feu (CAS 9-li
 
 | Étape | Contenu | État |
 |---|---|---|
-| v0.1 | Serveur GTAK, application web : carte (IGN plan / photo / OSM), équipe en direct, objectif, zones (bouclage / exclusion / regroupement), postes affectés, marqueurs, statuts, chat et messages rapides, alerte, dossier d'intervention, photos et plans superposés, mode discret | ✅ Fait |
-| v0.2 | Cartes hors ligne (pré-téléchargement de la zone), historique et rejeu pour le RETEX, export PDF du dossier | À faire |
+| v0.1 | Serveur GTAK, application web : carte (OpenStreetMap par défaut, IGN plan et photo en option), équipe en direct, objectif, zones (bouclage / exclusion / regroupement), postes affectés, marqueurs, statuts, chat et messages rapides, alerte, dossier d'intervention, photos et plans superposés, mode discret | ✅ Fait |
+| v0.2 | Serveur de tuiles OpenStreetMap maison (cartes hors ligne, sans dépendre des serveurs OSM), historique et rejeu pour le RETEX, export PDF du dossier | À faire |
 | v0.3 | Application iPhone native (Swift) : localisation en arrière-plan, notifications critiques | À faire (nécessite un Mac) |
 | v0.4 | Comptes individuels gérés par un administrateur, certificat par appareil, révocation, effacement à distance | À faire |
 | v1.0 | Hébergement, durcissement, audit de sécurité, dossier de présentation | À faire |
