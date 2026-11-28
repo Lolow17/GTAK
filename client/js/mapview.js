@@ -1,6 +1,6 @@
 // Affichage cartographique GTAK (Leaflet) : fonds de carte, équipe, objets tactiques, dessin.
 import * as L from '/vendor/leaflet/leaflet-src.esm.js';
-import { distance } from './geo.js';
+import { distance, bearing } from './geo.js';
 
 const IGN = (layer, format) =>
   `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=normal&TILEMATRIXSET=PM&FORMAT=${format}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}`;
@@ -29,6 +29,12 @@ export const MARKER_ICONS = {
   camera: { label: 'Caméra', glyph: '📷' },
 };
 
+export const OBJECTIVE_TYPES = {
+  principal: { label: 'Principal', glyph: '✛' },
+  personne: { label: 'Personne', glyph: '🧍' },
+  vehicule: { label: 'Véhicule', glyph: '🚘' },
+};
+
 export const POST_ARRIVAL_M = 20; // un poste est « tenu » si l'affecté est à moins de 20 m
 
 const ll = ([lon, lat]) => [lat, lon];
@@ -43,13 +49,18 @@ function esc(s) {
 }
 
 export class MapView {
-  constructor(el, { onLongPress, onObjectTap, onMemberTap, fileUrl }) {
+  constructor(el, { onLongPress, onObjectTap, onMemberTap, onUserPan, fileUrl }) {
     const saved = JSON.parse(localStorage.getItem('gtak.view') || 'null');
     this.map = L.map(el, { zoomControl: false, tapHold: true, maxZoom: 21 }).setView(saved?.c ?? [46.6, 2.4], saved?.z ?? 6);
     L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(this.map);
     this.overlayPane = L.layerGroup().addTo(this.map);
+    this.trailPane = L.layerGroup().addTo(this.map);
     this.objectPane = L.layerGroup().addTo(this.map);
+    this.guidePane = L.layerGroup().addTo(this.map);
     this.memberPane = L.layerGroup().addTo(this.map);
+    this.trails = new Map(); // uid -> polyline
+    this.sightLine = null;
+    this.aimLayer = null;
     this.objects = new Map(); // id -> { obj, layer }
     this.members = new Map(); // uid -> marker
     this.me = null;
@@ -58,6 +69,7 @@ export class MapView {
     this.draw = null;
     this.setBasemap(localStorage.getItem('gtak.basemap') || DEFAULT_BASEMAP);
     this.map.on('contextmenu', (e) => !this.draw && onLongPress?.(e.latlng));
+    this.map.on('dragstart', () => onUserPan?.());
     this.map.on('moveend', () => {
       const c = this.map.getCenter();
       localStorage.setItem('gtak.view', JSON.stringify({ c: [c.lat, c.lng], z: this.map.getZoom() }));
@@ -93,13 +105,15 @@ export class MapView {
   }
 
   // ----- Équipe -----
-  upsertMember(m, { stale }) {
+  /** freshness : 'fresh' (< 20 s), 'old' (< 60 s), 'lost' (au-delà ou hors ligne) ; ageText affiché si pas frais. */
+  upsertMember(m, { freshness = 'fresh', ageText = '', followed = false }) {
     if (!m.pos) return this.removeMember(m.id);
     const latlng = [m.pos.lat, m.pos.lon];
     const statusCls = m.status?.code === 'renfort' ? ' renfort' : '';
-    const html = `<div class="mk${stale || !m.online ? ' stale' : ''}${statusCls}">${
-      m.pos.hdg != null ? `<i class="hdg" style="transform:rotate(${m.pos.hdg}deg)"></i>` : ''
-    }</div><span class="lbl">${esc(m.callsign)}</span>`;
+    const moving = m.pos.spd != null && m.pos.spd > 0.5;
+    const html = `<div class="mk ${freshness}${statusCls}${followed ? ' followed' : ''}">${
+      m.pos.hdg != null && moving ? `<i class="hdg" style="transform:rotate(${m.pos.hdg}deg)"></i>` : ''
+    }</div><span class="lbl">${esc(m.callsign)}${ageText ? `<em> · ${esc(ageText)}</em>` : ''}</span>`;
     let mk = this.members.get(m.id);
     if (!mk) {
       mk = L.marker(latlng, { zIndexOffset: 500 }).addTo(this.memberPane);
@@ -113,6 +127,65 @@ export class MapView {
   removeMember(uid) {
     this.members.get(uid)?.remove();
     this.members.delete(uid);
+    this.trails.get(uid)?.remove();
+    this.trails.delete(uid);
+  }
+
+  // ----- Traces (chemin parcouru) -----
+  setTrail(uid, pts, { isMe = false, visible = true } = {}) {
+    let line = this.trails.get(uid);
+    if (!visible || !pts || pts.length < 2) {
+      line?.remove();
+      this.trails.delete(uid);
+      return;
+    }
+    const latlngs = pts.map((p) => [p[0], p[1]]);
+    if (!line) {
+      line = L.polyline(latlngs, { color: isMe ? '#38bdf8' : '#60a5fa', weight: 3, opacity: 0.55, dashArray: '2 6', lineCap: 'round', interactive: false }).addTo(this.trailPane);
+      this.trails.set(uid, line);
+    } else line.setLatLngs(latlngs);
+  }
+
+  clearTrails() {
+    this.trailPane.clearLayers();
+    this.trails.clear();
+  }
+
+  // ----- Guidage -----
+  /** Ligne de visée entre moi et l'objectif sélectionné. */
+  setSightLine(from, to) {
+    if (!from || !to) {
+      this.sightLine?.remove();
+      this.sightLine = null;
+      return;
+    }
+    if (!this.sightLine) this.sightLine = L.polyline([from, to], { color: '#f87171', weight: 2, opacity: 0.9, dashArray: '10 8', interactive: false }).addTo(this.guidePane);
+    else this.sightLine.setLatLngs([from, to]);
+  }
+
+  /** Aperçu du pointage : de ma position vers le point visé. */
+  setAim(from, to) {
+    this.aimLayer?.remove();
+    this.aimLayer = null;
+    if (!from || !to) return;
+    this.aimLayer = L.layerGroup([
+      L.polyline([from, to], { color: '#f59e0b', weight: 3, interactive: false }),
+      L.circleMarker(to, { radius: 9, color: '#fff', weight: 3, fillColor: '#f59e0b', fillOpacity: 1, interactive: false }),
+    ]).addTo(this.guidePane);
+  }
+
+  /** Cadre la carte sur la visée, dans la moitié haute de l'écran (le bas est occupé par le panneau). */
+  fitAim(from, to) {
+    const h = this.map.getSize().y;
+    this.map.fitBounds(L.latLngBounds([from, to]), { paddingTopLeft: [40, 150], paddingBottomRight: [40, Math.round(h * 0.5) + 20], maxZoom: 19 });
+  }
+
+  following(on) {
+    this.map.getContainer().classList.toggle('following', on);
+  }
+
+  panTo(latlng) {
+    this.map.panTo(latlng, { animate: true, duration: 0.5 });
   }
 
   clear() {
@@ -120,6 +193,9 @@ export class MapView {
     this.objects.clear();
     this.memberPane.clearLayers();
     this.members.clear();
+    this.clearTrails();
+    this.setSightLine(null);
+    this.setAim(null);
     this.me = null;
     this.cancelDraw();
   }
@@ -138,15 +214,36 @@ export class MapView {
     this.objects.set(obj.id, { obj, layer });
   }
 
-  buildLayer(obj, { postState }) {
+  buildLayer(obj, { postState, selected, ageText }) {
     const p = obj.props || {};
     const label = esc(p.label || '');
     switch (obj.kind) {
-      case 'objective':
-        return L.marker(ll(obj.geom.coordinates), {
-          icon: divIcon('gt-objective', `<div class="ring"></div><div class="cross">✛</div>${label ? `<span class="lbl">${label}</span>` : ''}`, [48, 48]),
-          zIndexOffset: 800,
+      case 'objective': {
+        const type = OBJECTIVE_TYPES[p.type] || OBJECTIVE_TYPES.principal;
+        const cur = ll(obj.geom.coordinates);
+        const marker = L.marker(cur, {
+          icon: divIcon(
+            `gt-objective ${p.type || 'principal'}${selected ? ' selected' : ''}`,
+            `<div class="ring"></div><div class="cross">${type.glyph}</div><span class="lbl">${label || 'OBJECTIF'}${ageText ? `<em> · ${esc(ageText)}</em>` : ''}</span>`,
+            [48, 48],
+          ),
+          zIndexOffset: selected ? 900 : 800,
         });
+        const track = obj.track || [];
+        if (!track.length) return marker;
+        // Objectif mobile : trajectoire en pointillés, positions passées et flèche de direction.
+        const pts = [...track.map((t) => ll(t.c)), cur];
+        const group = L.featureGroup([
+          L.polyline(pts, { color: '#ef4444', weight: 3, opacity: 0.8, dashArray: '6 6', interactive: false }),
+          ...track.map((t, i) => L.circleMarker(ll(t.c), { radius: 3 + (i / track.length) * 2, color: '#ef4444', weight: 1, fillOpacity: 0.3 + (0.5 * i) / track.length, interactive: false })),
+          marker,
+        ]);
+        const prev = pts[pts.length - 2];
+        const brg = bearing(prev, cur);
+        const mid = [(prev[0] + cur[0]) / 2, (prev[1] + cur[1]) / 2];
+        group.addLayer(L.marker(mid, { icon: divIcon('gt-arrow', `<i style="transform:rotate(${brg}deg)">▲</i>`, [20, 20]), interactive: false }));
+        return group;
+      }
       case 'marker': {
         const icon = MARKER_ICONS[p.icon] || MARKER_ICONS.point;
         return L.marker(ll(obj.geom.coordinates), { icon: divIcon('gt-marker', `<div class="g">${icon.glyph}</div>${label ? `<span class="lbl">${label}</span>` : ''}`, [34, 34]) });

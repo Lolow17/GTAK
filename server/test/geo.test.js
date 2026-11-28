@@ -20,3 +20,11 @@ test('format des distances', () => {
   assert.equal(formatDistance(1234), '1,23 km');
   assert.equal(formatDistance(25_400), '25,4 km');
 });
+
+test('point de destination (pointage) : aller-retour cohérent', async () => {
+  const { destination } = await import('../../client/js/geo.js');
+  const from = [45.764, 4.8357];
+  const to = destination(from, 60, 250);
+  assert.ok(Math.abs(distance(from, to) - 250) < 0.5);
+  assert.ok(Math.abs(bearing(from, to) - 60) < 0.1);
+});

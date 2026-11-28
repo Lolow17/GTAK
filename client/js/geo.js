@@ -30,3 +30,14 @@ export function formatAge(ms) {
   if (s < 3600) return `${Math.round(s / 60)} min`;
   return `${Math.round(s / 3600)} h`;
 }
+
+/** Point situé à `dist` mètres de `from` dans la direction `brg` (degrés). Pour le pointage d'objectif. */
+export function destination(from, brg, dist) {
+  const d = dist / R;
+  const t = rad(brg);
+  const lat1 = rad(from[0]);
+  const lon1 = rad(from[1]);
+  const lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(t));
+  const lon2 = lon1 + Math.atan2(Math.sin(t) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
+  return [deg(lat2), ((deg(lon2) + 540) % 360) - 180];
+}

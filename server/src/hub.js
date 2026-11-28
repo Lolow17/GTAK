@@ -2,9 +2,15 @@
 // applique les règles et redistribue aux membres de la même mission.
 import { randomUUID } from 'node:crypto';
 import { parseClientMessage, ProtocolError, PROTOCOL_VERSION } from './protocol.js';
+import { distance } from '../../client/js/geo.js'; // module partagé client/serveur (calcul pur)
 
 const BUCKET_CAPACITY = 40; // rafale maximale de messages
 const BUCKET_REFILL_PER_S = 10; // débit soutenu autorisé
+
+const TRACK_MAX = 30; // positions passées conservées pour un objectif mobile
+const TRACK_MIN_MOVE_M = 1; // en dessous, ce n'est pas un déplacement
+const TRAIL_MS = 10 * 60_000; // traces des membres : 10 dernières minutes (en mémoire seulement)
+const TRAIL_MAX = 600;
 
 export const publicUser = (u) => ({ id: u.id, callsign: u.callsign, role: u.role });
 
@@ -18,6 +24,8 @@ export class Hub {
     this.statuses = new Map(); // userId -> { code, ts }
     this.alerts = new Map(); // missionId -> { uid, callsign, ts }
     this.users = new Map(); // userId -> user (dernier connu)
+    this.trails = new Map(); // userId -> { missionId, pts: [[lat, lon, ts]] }
+    this.acks = new Map(); // objectId -> Map(userId -> { uid, callsign, ts })
   }
 
   attach(conn, user) {
@@ -75,6 +83,7 @@ export class Hub {
       case 'pos': {
         const pos = { missionId, lat: msg.lat, lon: msg.lon, acc: msg.acc, hdg: msg.hdg, spd: msg.spd, ts: this.now() };
         this.positions.set(user.id, pos);
+        this.addTrailPoint(user.id, pos);
         this.broadcast(missionId, { t: 'pos', uid: user.id, ...pos }, conn);
         return;
       }
@@ -82,6 +91,12 @@ export class Hub {
         const existing = msg.obj.id ? this.store.getObject(msg.obj.id) : null;
         if (existing && existing.missionId !== missionId) throw new ProtocolError('forbidden', 'Objet d\'une autre mission');
         if (existing && existing.kind !== msg.obj.kind) throw new ProtocolError('bad_object', "Le type d'un objet ne peut pas changer");
+        let track = existing?.track ?? [];
+        const moved = existing?.kind === 'objective' && this.pointMoved(existing.geom, msg.obj.geom);
+        if (moved) {
+          track = [...track, { c: existing.geom.coordinates, ts: existing.updatedAt }].slice(-TRACK_MAX);
+          this.acks.delete(existing.id); // nouvelle position : chacun doit à nouveau accuser réception
+        }
         const obj = this.store.putObject({
           id: msg.obj.id || randomUUID(),
           missionId,
@@ -90,9 +105,20 @@ export class Hub {
           props: msg.obj.props,
           createdBy: existing?.createdBy ?? user.id,
           createdByCallsign: existing?.createdByCallsign ?? user.callsign,
+          track,
           updatedAt: this.now(),
         });
-        this.broadcast(missionId, { t: 'obj', obj, by: user.callsign, created: !existing });
+        this.broadcast(missionId, { t: 'obj', obj: this.decorate(obj), by: user.callsign, created: !existing, moved });
+        return;
+      }
+      case 'ack': {
+        const existing = this.store.getObject(msg.id);
+        if (!existing || existing.missionId !== missionId) throw new ProtocolError('not_found', 'Objet introuvable');
+        if (existing.kind !== 'objective') throw new ProtocolError('bad_object', 'Seul un objectif se confirme');
+        if (!this.acks.has(msg.id)) this.acks.set(msg.id, new Map());
+        const a = { uid: user.id, callsign: user.callsign, ts: this.now() };
+        this.acks.get(msg.id).set(user.id, a);
+        this.broadcast(missionId, { t: 'ack', id: msg.id, ...a });
         return;
       }
       case 'obj.del': {
@@ -102,6 +128,7 @@ export class Hub {
           throw new ProtocolError('forbidden', 'Seul le créateur ou un chef peut supprimer cet objet');
         }
         this.store.deleteObject(msg.id);
+        this.acks.delete(msg.id);
         this.broadcast(missionId, { t: 'obj.del', id: msg.id, by: user.callsign });
         return;
       }
@@ -143,10 +170,11 @@ export class Hub {
     conn.send({
       t: 'snapshot',
       mission,
-      objects: this.store.listObjects(missionId),
+      objects: this.store.listObjects(missionId).map((o) => this.decorate(o)),
       files: this.store.listFiles(missionId),
       chat: this.store.listChat(missionId),
       members: this.members(missionId),
+      trails: this.trailsOf(missionId),
       alert: this.alerts.get(missionId) ? { ...this.alerts.get(missionId), on: true } : null,
       serverTime: this.now(),
     });
@@ -157,6 +185,44 @@ export class Hub {
     const prev = st.missionId;
     st.missionId = null;
     if (prev) this.broadcastMember(prev, st.user.id);
+  }
+
+  pointMoved(a, b) {
+    if (a?.type !== 'Point' || b?.type !== 'Point') return false;
+    const [lon1, lat1] = a.coordinates;
+    const [lon2, lat2] = b.coordinates;
+    return distance([lat1, lon1], [lat2, lon2]) >= TRACK_MIN_MOVE_M;
+  }
+
+  /** Ajoute au message les informations temps réel non stockées (accusés de réception). */
+  decorate(obj) {
+    if (obj.kind !== 'objective') return obj;
+    return { ...obj, acks: [...(this.acks.get(obj.id)?.values() ?? [])] };
+  }
+
+  addTrailPoint(userId, pos) {
+    let t = this.trails.get(userId);
+    if (!t || t.missionId !== pos.missionId) {
+      t = { missionId: pos.missionId, pts: [] };
+      this.trails.set(userId, t);
+    }
+    t.pts.push([pos.lat, pos.lon, pos.ts]);
+    const cutoff = pos.ts - TRAIL_MS;
+    let drop = 0;
+    while (drop < t.pts.length && t.pts[drop][2] < cutoff) drop++;
+    if (t.pts.length - drop > TRAIL_MAX) drop = t.pts.length - TRAIL_MAX;
+    if (drop) t.pts.splice(0, drop);
+  }
+
+  trailsOf(missionId) {
+    const cutoff = this.now() - TRAIL_MS;
+    const out = {};
+    for (const [uid, t] of this.trails) {
+      if (t.missionId !== missionId) continue;
+      const pts = t.pts.filter((p) => p[2] >= cutoff);
+      if (pts.length) out[uid] = pts;
+    }
+    return out;
   }
 
   positionIn(userId, missionId) {

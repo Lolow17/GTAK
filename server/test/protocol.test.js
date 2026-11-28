@@ -47,3 +47,20 @@ test('chat, statut, alerte', () => {
 test('dossier : ne garde que les champs connus', () => {
   assert.deepEqual(validateBrief({ adresse: '1 rue X', autre: 'y' }), { adresse: '1 rue X' });
 });
+
+test('objectif : type par défaut principal, types connus seulement', () => {
+  const o = parse({ t: 'obj.put', obj: { kind: 'objective', geom: { type: 'Point', coordinates: [2, 48] } } }).obj;
+  assert.equal(o.props.type, 'principal');
+  assert.equal(parse({ t: 'obj.put', obj: { kind: 'objective', geom: { type: 'Point', coordinates: [2, 48] }, props: { type: 'vehicule' } } }).obj.props.type, 'vehicule');
+  rejects({ t: 'obj.put', obj: { kind: 'objective', geom: { type: 'Point', coordinates: [2, 48] }, props: { type: 'ovni' } } });
+});
+
+test('le client ne peut pas imposer la trace d\'un objectif', () => {
+  const o = parse({ t: 'obj.put', obj: { kind: 'objective', geom: { type: 'Point', coordinates: [2, 48] }, track: [{ c: [0, 0], ts: 1 }] } }).obj;
+  assert.equal(o.track, undefined);
+});
+
+test('accusé de réception', () => {
+  assert.deepEqual(parse({ t: 'ack', id: 'obj-1' }), { t: 'ack', id: 'obj-1' });
+  rejects({ t: 'ack', id: '../x' });
+});

@@ -11,7 +11,7 @@ export function h(tag, attrs = {}, ...children) {
     else if (k === 'value') el.value = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const c of children.flat()) {
+  for (const c of children.flat(Infinity)) {
     if (c === undefined || c === null || c === false) continue;
     el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   }
@@ -30,17 +30,30 @@ export function toast(text, kind = 'info') {
 }
 
 /** Feuille d'actions en bas d'écran. `content` = éléments DOM. */
-export function openSheet(title, content) {
+let sheetOnClose = null;
+
+/** opts.name : identifie la feuille ouverte ; opts.onClose : appelé à la fermeture. */
+export function openSheet(title, content, { name = '', onClose = null, compact = false } = {}) {
+  const prev = sheetOnClose;
+  sheetOnClose = null;
+  prev?.();
   const sheet = $('#sheet');
+  sheet.dataset.name = name;
+  sheetOnClose = onClose;
   sheet.replaceChildren(
     h('div', { class: 'sheet-head' }, h('strong', {}, title), h('button', { class: 'icon-btn', 'aria-label': 'Fermer', onclick: closeSheet }, '✕')),
     h('div', { class: 'sheet-body' }, content),
   );
+  sheet.classList.toggle('compact', compact);
   show(sheet, true);
-  show($('#backdrop'), true);
+  show($('#backdrop'), !compact);
 }
 
 export function closeSheet() {
+  const cb = sheetOnClose;
+  sheetOnClose = null;
+  cb?.();
+  $('#sheet').dataset.name = '';
   show($('#sheet'), false);
   show($('#backdrop'), false);
 }

@@ -7,6 +7,7 @@ export const PROTOCOL_VERSION = 1;
 export const OBJECT_KINDS = ['objective', 'marker', 'zone', 'post', 'overlay'];
 export const ZONE_ROLES = ['bouclage', 'exclusion', 'regroupement'];
 export const MARKER_ICONS = ['point', 'vehicule', 'acces', 'danger', 'chien', 'camera'];
+export const OBJECTIVE_TYPES = ['principal', 'personne', 'vehicule'];
 export const STATUS_CODES = ['en_route', 'en_place', 'engage', 'ras', 'renfort', 'termine'];
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -93,6 +94,11 @@ function validateProps(kind, p = {}) {
   if (label) out.label = label;
   if (note) out.note = note;
 
+  if (kind === 'objective') {
+    const type = p.type ?? 'principal';
+    if (!OBJECTIVE_TYPES.includes(type)) fail('bad_value', "type d'objectif inconnu");
+    out.type = type;
+  }
   if (kind === 'zone') {
     const role = p.role ?? 'bouclage';
     if (!ZONE_ROLES.includes(role)) fail('bad_value', 'rôle de zone inconnu');
@@ -157,6 +163,9 @@ export function parseClientMessage(raw) {
     case 'obj.del':
       if (!isId(m.id)) fail('bad_message', 'identifiant invalide');
       return { t: 'obj.del', id: m.id };
+    case 'ack':
+      if (!isId(m.id)) fail('bad_message', 'identifiant invalide');
+      return { t: 'ack', id: m.id };
     case 'chat': {
       const text = optStr(m.text, 500, 'message');
       if (!text) fail('bad_message', 'message vide');

@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS objects (
   props TEXT NOT NULL,
   created_by TEXT,
   created_by_callsign TEXT,
+  track TEXT NOT NULL DEFAULT '[]',
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS objects_mission ON objects(mission_id);
@@ -77,6 +78,7 @@ const rowToObject = (r) =>
     props: JSON.parse(r.props),
     createdBy: r.created_by,
     createdByCallsign: r.created_by_callsign,
+    track: JSON.parse(r.track || '[]'),
     updatedAt: r.updated_at,
   };
 
@@ -89,7 +91,14 @@ export class Store {
   constructor(file = ':memory:', { now = () => Date.now() } = {}) {
     this.db = new DatabaseSync(file);
     this.db.exec(SCHEMA);
+    this.migrate();
     this.now = now;
+  }
+
+  /** Mises à jour du schéma pour les bases créées par une version précédente. */
+  migrate() {
+    const cols = this.db.prepare('PRAGMA table_info(objects)').all().map((c) => c.name);
+    if (!cols.includes('track')) this.db.exec("ALTER TABLE objects ADD COLUMN track TEXT NOT NULL DEFAULT '[]'");
   }
 
   close() {
@@ -171,11 +180,11 @@ export class Store {
   putObject(o) {
     this.db
       .prepare(
-        `INSERT INTO objects (id, mission_id, kind, geom, props, created_by, created_by_callsign, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET geom = excluded.geom, props = excluded.props, updated_at = excluded.updated_at`,
+        `INSERT INTO objects (id, mission_id, kind, geom, props, created_by, created_by_callsign, track, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET geom = excluded.geom, props = excluded.props, track = excluded.track, updated_at = excluded.updated_at`,
       )
-      .run(o.id, o.missionId, o.kind, JSON.stringify(o.geom), JSON.stringify(o.props), o.createdBy, o.createdByCallsign, o.updatedAt);
+      .run(o.id, o.missionId, o.kind, JSON.stringify(o.geom), JSON.stringify(o.props), o.createdBy, o.createdByCallsign, JSON.stringify(o.track ?? []), o.updatedAt);
     return this.getObject(o.id);
   }
 

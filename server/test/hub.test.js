@@ -142,3 +142,70 @@ test('mission clôturée : plus de join possible', () => {
   alpha.send({ t: 'join', missionId: mission.id });
   assert.equal(alpha.conn.last('error').code, 'closed');
 });
+
+const objective = (id, lon, lat, props = {}) => ({ t: 'obj.put', obj: { id, kind: 'objective', geom: { type: 'Point', coordinates: [lon, lat] }, props } });
+
+test('objectif mobile : chaque déplacement allonge sa trace', () => {
+  joinAll();
+  alpha.send(objective('o1', 2.0, 48.0));
+  assert.deepEqual(chef.conn.last('obj').obj.track, []);
+  clock += 10_000;
+  alpha.send(objective('o1', 2.001, 48.0));
+  const track = chef.conn.last('obj').obj.track;
+  assert.equal(track.length, 1);
+  assert.deepEqual(track[0].c, [2.0, 48.0]);
+  assert.equal(track[0].ts, 1_000_000);
+  // Simple modification du nom : pas de nouveau point de trace.
+  alpha.send(objective('o1', 2.001, 48.0, { label: 'Suspect' }));
+  assert.equal(chef.conn.last('obj').obj.track.length, 1);
+  // Persisté et renvoyé aux retardataires.
+  assert.equal(store.getObject('o1').track.length, 1);
+});
+
+test('trace limitée aux 30 dernières positions', () => {
+  joinAll();
+  for (let i = 0; i < 40; i++) {
+    clock += 1000;
+    alpha.send(objective('o1', 2 + i * 0.001, 48));
+  }
+  assert.equal(store.getObject('o1').track.length, 30);
+});
+
+test('accusé REÇU : diffusé, joint à l\'objectif, remis à zéro si l\'objectif bouge', () => {
+  joinAll();
+  chef.send(objective('o1', 2, 48));
+  alpha.send({ t: 'ack', id: 'o1' });
+  const ack = chef.conn.last('ack');
+  assert.equal(ack.id, 'o1');
+  assert.equal(ack.callsign, 'ALPHA 1');
+  bravo.send({ t: 'ack', id: 'o1' });
+  const late = connect('ECHO', 'membre');
+  late.send({ t: 'join', missionId: mission.id });
+  assert.deepEqual(late.conn.last('snapshot').objects[0].acks.map((a) => a.callsign).sort(), ['ALPHA 1', 'BRAVO 1']);
+  chef.send(objective('o1', 2.01, 48));
+  assert.deepEqual(alpha.conn.last('obj').obj.acks, []);
+});
+
+test('accusé refusé pour un objet qui n\'est pas un objectif', () => {
+  joinAll();
+  chef.send({ t: 'obj.put', obj: { id: 'z', kind: 'zone', geom: { type: 'Circle', center: [2, 48], radius: 10 } } });
+  alpha.send({ t: 'ack', id: 'z' });
+  assert.equal(alpha.conn.last('error').code, 'bad_object');
+});
+
+test('traces des membres : envoyées dans le snapshot, purgées après 10 min', () => {
+  joinAll();
+  for (let i = 0; i < 5; i++) {
+    clock += 2000;
+    alpha.send({ t: 'pos', lat: 48 + i * 0.0001, lon: 2 });
+  }
+  const late = connect('ECHO', 'membre');
+  late.send({ t: 'join', missionId: mission.id });
+  const trail = late.conn.last('snapshot').trails[alpha.user.id];
+  assert.equal(trail.length, 5);
+  assert.deepEqual(trail[0], [48, 2, 1_002_000]);
+  clock += 11 * 60_000;
+  alpha.send({ t: 'pos', lat: 48.1, lon: 2 });
+  late.send({ t: 'join', missionId: mission.id });
+  assert.equal(late.conn.last('snapshot').trails[alpha.user.id].length, 1);
+});

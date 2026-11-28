@@ -46,7 +46,20 @@ textarea { resize: vertical; }
 .leaflet-control-attribution { font-size: 10px; }
 .leaflet-bottom.leaflet-left { bottom: calc(70px + var(--safe-b)); }
 
-.objective-banner { position: absolute; z-index: 1000; top: calc(62px + var(--safe-t)); left: 10px; right: 10px; background: rgba(127, 29, 29, .95); border: 1px solid #ef4444; border-radius: 10px; padding: 10px 12px; font-weight: 700; text-align: center; cursor: pointer; }
+.objective-banner { position: absolute; z-index: 1000; top: calc(62px + var(--safe-t)); left: 10px; right: 10px; display: flex; align-items: center; gap: 8px; background: rgba(127, 29, 29, .95); border: 1px solid #ef4444; border-radius: 12px; padding: 6px 8px; cursor: pointer; }
+.objective-banner .grow { display: flex; flex-direction: column; line-height: 1.25; }
+.objective-banner .sub { font-size: 14px; font-weight: 600; opacity: .95; }
+.objective-banner .arrow { flex: none; width: 40px; height: 40px; display: grid; place-items: center; font-size: 26px; color: #fff; background: rgba(0,0,0,.35); border-radius: 50%; transition: transform .25s ease-out; }
+.objective-banner .arrow.north { border: 2px dashed rgba(255,255,255,.5); }
+.objective-banner .nav { flex: none; background: rgba(0,0,0,.3); border: 0; border-radius: 8px; min-width: 36px; height: 40px; font-size: 20px; color: #fff; cursor: pointer; }
+.objective-banner .nav.on { background: #2563eb; }
+.designation-card { position: absolute; z-index: 1002; top: calc(122px + var(--safe-t)); left: 10px; right: 10px; display: flex; align-items: center; gap: 10px; background: #1f2937; border: 2px solid #ef4444; border-radius: 12px; padding: 10px 12px; box-shadow: 0 8px 24px rgba(0,0,0,.5); animation: flash .4s 3; }
+.designation-card .btn { padding: 14px 18px; font-size: 18px; }
+.follow-chip { position: absolute; z-index: 1000; left: 50%; transform: translateX(-50%); bottom: calc(78px + var(--safe-b)); display: flex; align-items: center; gap: 8px; background: #1e3a8a; border: 1px solid #60a5fa; border-radius: 999px; padding: 6px 6px 6px 14px; font-weight: 700; }
+.follow-chip button { background: rgba(0,0,0,.3); border: 0; border-radius: 50%; width: 30px; height: 30px; color: #fff; cursor: pointer; }
+.fab.active { background: #2563eb; border-color: #93c5fd; }
+.aim-heading { font-size: 28px; font-weight: 800; text-align: center; padding: 8px 0; color: #fbbf24; }
+.chip.static { cursor: default; font-size: 13px; padding: 4px 10px; } .chip.ok { border-color: var(--ok); color: #86efac; }
 .objective-banner.flash { animation: flash .4s 4; }
 .draw-bar { position: absolute; z-index: 1001; left: 10px; right: 10px; bottom: calc(78px + var(--safe-b)); display: flex; gap: 8px; align-items: center; background: rgba(120, 53, 15, .95); border: 1px solid var(--warn); border-radius: 12px; padding: 10px 12px; }
 
@@ -62,6 +75,9 @@ textarea { resize: vertical; }
 
 .backdrop { position: fixed; inset: 0; z-index: 1500; background: rgba(0, 0, 0, .45); }
 .sheet { position: fixed; z-index: 1600; left: 0; right: 0; bottom: 0; max-height: 80vh; overflow-y: auto; background: var(--panel); border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; padding: 6px 16px calc(16px + var(--safe-b)); }
+.sheet.compact { max-height: 50vh; box-shadow: 0 -8px 24px rgba(0,0,0,.5); }
+.sheet.compact .aim-heading { font-size: 22px; padding: 2px 0; }
+.sheet.compact .form { gap: 8px; } .sheet.compact .chips { margin: 6px 0; } .sheet.compact p { margin: 4px 0; }
 .sheet-head, .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; }
 .panel { position: fixed; z-index: 1400; inset: 0; background: var(--bg); display: flex; flex-direction: column; padding-top: var(--safe-t); }
 .panel-head { justify-content: flex-start; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
@@ -100,13 +116,20 @@ textarea { resize: vertical; }
 .alert-box { text-align: center; display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 420px; }
 .alert-title { font-size: 44px; font-weight: 900; letter-spacing: 3px; } .alert-who { font-size: 28px; font-weight: 800; }
 
-.toast { position: fixed; z-index: 2500; left: 50%; transform: translateX(-50%); top: calc(110px + var(--safe-t)); max-width: 92vw; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+.toast { position: fixed; z-index: 2500; left: 50%; transform: translateX(-50%); top: calc(200px + var(--safe-t)); max-width: 92vw; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.4); pointer-events: none; }
 .toast.error { border-color: #ef4444; background: #451a1a; } .toast.warn { border-color: var(--warn); background: #422006; }
 
 /* Marqueurs carte */
 .gt-me .dot { width: 22px; height: 22px; border-radius: 50%; background: #38bdf8; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(56,189,248,.25); }
 .gt-member .mk { position: relative; width: 26px; height: 26px; border-radius: 50%; background: #2563eb; border: 3px solid #fff; }
-.gt-member .mk.stale { background: #4b5563; border-color: #9ca3af; }
+.gt-member .mk.old { background: #b45309; }
+.gt-member .mk.lost { background: #4b5563; border-color: #9ca3af; }
+.gt-member .mk.followed { box-shadow: 0 0 0 4px #fbbf24; }
+.lbl em { font-style: normal; font-weight: 600; color: #fcd34d; }
+.gt-objective.selected .ring { border-width: 4px; }
+.gt-objective.personne .cross, .gt-objective.vehicule .cross { font-size: 26px; }
+.gt-objective:not(.selected) { opacity: .8; }
+.gt-arrow i { display: block; font-style: normal; color: #ef4444; font-size: 16px; text-align: center; line-height: 20px; text-shadow: 0 0 3px #000; }
 .gt-member .mk.renfort { background: #dc2626; animation: blink .8s infinite; }
 .gt-member .hdg { position: absolute; left: 50%; top: -12px; margin-left: -6px; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 10px solid #fff; transform-origin: 6px 25px; }
 .lbl { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; white-space: nowrap; font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 3px #000; }

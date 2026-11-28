@@ -49,7 +49,14 @@ Les serveurs publics d'OpenStreetMap sont gérés par des bénévoles. Leur [pol
 
 | Action | Comment |
 |---|---|
-| Désigner l'objectif | **🎯 Objectif** puis toucher la carte. Ou appui long sur la carte → Objectif. Tout le monde est alerté, avec la distance et le cap affichés en haut |
+| Désigner un objectif | **🎯 Objectif** → type (principal, personne, véhicule) → **toucher la carte**, **sur ma position**, ou **🧭 pointer**. Raccourci : appui long sur la carte. Les objectifs sont numérotés O1, O2… |
+| Pointer un objectif | **🧭 Pointer** : tenir le téléphone à plat, le haut vers l'objectif, **figer le cap**, puis choisir la distance estimée (10 m à 500 m ou saisie). La visée s'affiche sur la carte avant validation. Sans boussole (PC), on saisit le cap |
+| Accusé « REÇU » | Chez les autres, une carte « Nouvel objectif » s'affiche avec un bouton **REÇU**. Le bandeau affiche ✔ 2/3, soit le nombre de confirmations sur le nombre attendu. La fiche de l'objectif dit qui a confirmé |
+| Guidage | Le bandeau donne la distance et le cap de l'objectif guidé ; **‹ ›** passe d'un objectif à l'autre. **🧭** active la boussole : la flèche indique alors où se tourner. La **ligne de visée** relie ma position à l'objectif |
+| Objectif mobile | Toucher l'objectif → **Mettre à jour la position** (carte, ma position, pointer). Sa trajectoire s'affiche en pointillés rouges, avec la direction et la vitesse estimées et le temps écoulé depuis la dernière observation |
+| Suivre un camarade | Toucher son point → **👁 Suivre** : la carte reste centrée sur lui (✕ pour arrêter). Le bouton **◎** suit ma propre position |
+| Fraîcheur des positions | Point bleu : position de moins de 20 s. Orange : 20 à 60 s, avec l'âge affiché. Gris : perdu ou hors ligne. Les **traces** montrent les 10 dernières minutes de déplacement |
+| Cadence | **☰ Plus → Suivi** : cadence *Normale* (toutes les 3 à 15 s), ou *Intervention*, soit un envoi chaque seconde (consomme plus de batterie). On y active aussi les traces et la ligne de visée |
 | Encadrer une zone | **⬚ Zone** → type (bouclage / exclusion / regroupement) → cercle, rectangle ou polygone |
 | Poser un point | **📍 Point** (ou appui long) : poste, véhicule, accès, danger, chien, caméra |
 | Poste de bouclage | Placer un poste, toucher pour l'affecter à quelqu'un : gris = libre, orange = affecté, vert = la personne est sur place (moins de 20 m) |
